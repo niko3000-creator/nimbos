@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nimb.os — Nimbi</title>
+<style>
+:root{
+  --sky-top:#AFD3F0;
+  --sky-bot:#DCEBFA;
+  --frame:#8FB6DC;
+  --frame-dark:#6E97C0;
+  --win:#F4F9FE;
+  --win-alt:#E8F1FB;
+  --ink:#3A4A5C;
+  --ink-soft:#5E7186;   /* 4.74:1 на фоне окна; #6B7F94 давал 3.9 и не проходил */
+  --star:#F2E3A8;
+  --star-deep:#E5CE7C;
+  --warm:#F5C88E;
+  --grass:#8FBF6E;
+  --grass-dark:#6FA353;
+  --shadow:0 6px 18px rgba(78,110,145,.22);
+  --shadow-lift:0 12px 28px rgba(78,110,145,.30);
+  --radius:14px;
+  --font:ui-rounded,"Segoe UI Variable Display","Segoe UI",Nunito,system-ui,-apple-system,sans-serif;
+}
+
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+
+html{scroll-behavior:smooth}
+
+body{
+  margin:0;
+  font-family:var(--font);
+  color:var(--ink);
+  background:linear-gradient(180deg,var(--sky-top) 0%,#C6DEF5 45%,var(--sky-bot) 100%);
+  background-attachment:fixed;
+  font-size:16px;
+  line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
+}
+
+/* ---------- слой облаков на фоне страницы ---------- */
+.sky-decor{
+  position:fixed;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  overflow:hidden;
+}
+.sky-decor svg{position:absolute;opacity:.55}
+
+/* ---------- каркас страницы ---------- */
+.page{
+  position:relative;
+  z-index:1;
+  max-width:1180px;
+  margin:0 auto;
+  padding:14px 14px 60px;
+}
+
+/* ---------- окно ---------- */
+.win{
+  background:var(--win);
+  border:1px solid var(--frame);
+  border-radius:var(--radius);
+  box-shadow:var(--shadow);
+  overflow:hidden;
+  transition:box-shadow .18s ease,transform .18s ease;
+}
+.win:hover{box-shadow:var(--shadow-lift)}
+.win.is-front{z-index:40}
+
+.win__bar{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:7px 9px;
+  background:linear-gradient(180deg,#A9C9E8 0%,var(--frame) 100%);
+  border-bottom:1px solid var(--frame-dark);
+  cursor:default;
+  user-select:none;
+}
+.win__title{
+  font-size:.86rem;
+  font-weight:600;
+  color:#2F4459;
+  letter-spacing:.2px;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.win__hearts{margin-left:6px;color:#FBFDFF;font-size:.8rem;letter-spacing:2px}
+.win__ctrls{margin-left:auto;display:flex;gap:4px;flex:none}
+
+.win__btn{
+  width:20px;height:18px;
+  display:grid;place-items:center;
+  padding:0;
+  border:1px solid var(--frame-dark);
+  border-radius:4px;
+  background:linear-gradient(180deg,#FBFDFF,#DCE9F6);
+  color:#3B5570;
+  font:600 11px/1 var(--font);
+  cursor:pointer;
+  transition:background .15s ease,transform .1s ease;
+}
+.win__btn:hover{background:linear-gradient(180deg,#FFF,#CFE1F3)}
+.win__btn:active{transform:translateY(1px)}
+.win__btn:focus-visible{outline:2px solid #2F4459;outline-offset:1px}
+
+.win__body{padding:14px}
+.win.is-min .win__body{display:none}
+
+/* ---------- верхняя панель ---------- */
+.bar{
+  position:sticky;
+  top:0;
+  z-index:60;
+  margin-bottom:14px;
+  border-radius:var(--radius);
+  border:1px solid var(--frame);
+  background:linear-gradient(180deg,#BBD7F2 0%,#A2C4E6 100%);
+  box-shadow:var(--shadow);
+}
+.bar__row{display:flex;align-items:center;gap:10px;padding:8px 12px}
+.bar__logo{display:flex;align-items:center;gap:7px;font-weight:700;color:#2F4459;flex:none}
+.bar__nav{display:flex;gap:2px;margin:0 auto;flex-wrap:wrap;justify-content:center}
+.bar__nav a{
+  color:#2F4459;
+  text-decoration:none;
+  font-size:.9rem;
+  padding:4px 10px;
+  border-radius:8px;
+  transition:background .15s ease;
+}
+.bar__nav a:hover{background:rgba(255,255,255,.55)}
+.bar__nav a:focus-visible{outline:2px solid #2F4459;outline-offset:1px}
+.bar__ctrls{display:flex;gap:4px;flex:none}
+.bar__menu{display:none}
+
+@media (max-width:860px){
+  .bar__menu{display:grid;width:auto;padding:0 9px;height:22px}
+  .bar__nav{
+    order:3;
+    width:100%;
+    margin:0;
+    padding:0 6px 8px;
+    justify-content:flex-start;
+  }
+  .bar__nav[data-open="0"]{display:none}
+  .bar__ctrls{display:none}
+}
+
+/* ---------- сцена hero ---------- */
+.hero{
+  position:relative;
+  border:1px solid var(--frame);
+  border-radius:var(--radius);
+  box-shadow:var(--shadow);
+  overflow:hidden;
+  background:linear-gradient(180deg,#9CC8EE 0%,#C9E2F7 55%,#DFF0DA 100%);
+}
+.hero__art{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  pointer-events:none;
+}
+.hero__inner{
+  position:relative;
+  display:grid;
+  gap:14px;
+  padding:16px;
+  min-height:320px;
+}
+
+@media (min-width:1100px){
+  .hero__inner{
+    grid-template-columns:minmax(0,360px) minmax(0,1fr);
+    grid-template-rows:auto auto auto;
+    align-items:start;
+    min-height:620px;
+    padding:20px;
+  }
+  .hero__inner > [data-win="profile"]{grid-column:1;grid-row:1}
+  .hero__inner > [data-win="about"]{grid-column:1;grid-row:2;margin-left:14px}
+  .hero__inner > [data-win="player"]{grid-column:2;grid-row:3;align-self:end;justify-self:end;width:min(100%,420px)}
+  .hero__inner > .hero__spacer{grid-column:2;grid-row:1 / span 2}
+}
+
+/* ---------- профиль ---------- */
+.profile{display:flex;align-items:center;gap:12px}
+.profile__pic{
+  flex:none;
+  width:74px;height:74px;
+  border-radius:12px;
+  border:1px solid var(--frame);
+  background:var(--win-alt);
+  display:grid;place-items:center;
+  overflow:hidden;
+}
+.profile__hi{font-size:.9rem;color:var(--ink-soft);margin:0}
+.profile__name{font-size:1.7rem;line-height:1.15;margin:2px 0 4px;font-weight:700}
+.profile__tag{font-size:.86rem;color:var(--ink-soft);margin:0}
+
+.about{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.about__text{flex:1 1 170px;margin:0;font-size:.95rem}
+.about__pic{flex:0 1 150px;min-width:0}
+
+/* ---------- картинка в окне ---------- */
+.shot{
+  border:1px solid var(--frame);
+  border-radius:10px;
+  overflow:hidden;
+  background:var(--win-alt);
+  line-height:0;
+}
+.shot svg{width:100%;height:auto;display:block}
+
+.cap{margin:10px 0 0;font-size:.92rem}
+.cap b{display:block;font-weight:600}
+
+/* ---------- кнопка ---------- */
+.btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  width:100%;
+  margin-top:10px;
+  padding:8px 14px;
+  border:1px solid var(--frame);
+  border-radius:9px;
+  background:linear-gradient(180deg,#FFF,#E4EFFA);
+  color:var(--ink);
+  font:600 .92rem/1 var(--font);
+  text-decoration:none;
+  cursor:pointer;
+  transition:background .15s ease,transform .1s ease;
+}
+.btn:hover{background:linear-gradient(180deg,#FFF,#D3E4F5)}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible{outline:2px solid #2F4459;outline-offset:2px}
+
+/* ---------- полоска закрытых окон ---------- */
+.taskbar{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  padding:0 12px 8px;
+  font-size:.78rem;
+}
+.taskbar__lbl{color:#2F4459;opacity:.75}
+.taskbar__item{width:auto;height:22px;padding:0 8px}
+
+/* ---------- развёрнутое окно ---------- */
+.win.is-max{
+  grid-column:1 / -1 !important;
+  grid-row:auto !important;
+  margin-left:0 !important;
+  width:auto !important;
+  justify-self:stretch !important;
+}
+
+/* ---------- сетки ---------- */
+.grid-3{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));
+  align-items:start;      /* иначе окна тянутся по самому высокому и внизу пустота */
+  gap:14px;
+  margin-top:14px;
+}
+.grid-2{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));
+  align-items:start;
+  gap:14px;
+  margin-top:14px;
+}
+
+/* до 640 px — строго одна колонка (раздел 6 ТЗ).
+   Без этого auto-fit укладывает две колонки уже с 562 px */
+@media (max-width:639px){
+  .grid-3,.grid-2{grid-template-columns:minmax(0,1fr)}
+}
+
+/* ---------- декоративные звёзды поверх окон ---------- */
+.stars{position:absolute;inset:0;pointer-events:none;z-index:50}
+.stars span{position:absolute;line-height:0;filter:drop-shadow(0 2px 3px rgba(78,110,145,.25))}
+@media (max-width:640px){
+  .stars span[data-hide="sm"]{display:none}
+}
+
+/* маскот в правой части сцены */
+.hero__spacer{
+  position:relative;
+  display:grid;
+  place-items:center;
+  min-height:120px;
+}
+.hero__mascot{
+  width:min(78%,340px);
+  animation:float 7s ease-in-out infinite;
+}
+.hero__mascot svg{width:100%;height:auto;display:block}
+
+/* обёртка блока, поверх которого лежат звёзды */
+.deco{position:relative;margin-top:14px}
+@keyframes float{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(-10px)}
+}
+@media (max-width:1099px){
+  .hero__spacer{display:none}
+}
+
+/* На телефоне окна не лежат на сцене, а идут под ней:
+   иначе холм виден только случайными полосами по краям окон */
+@media (max-width:639px){
+  .hero{background:none;border:0;box-shadow:none;overflow:visible}
+  .hero__art{
+    position:relative;
+    height:150px;
+    border:1px solid var(--frame);
+    border-radius:var(--radius);
+    overflow:hidden;
+    box-shadow:var(--shadow);
+  }
+  .hero__art svg{width:100%;height:100%;display:block}
+  .hero__inner{padding:14px 0 0;min-height:0;gap:12px}
+  .stars span{transform:scale(.8)}
+}
+
+/* ---------- плеер ---------- */
+.player{display:flex;gap:12px;align-items:center}
+.player__cover{
+  flex:none;
+  width:62px;height:62px;
+  border-radius:8px;
+  border:1px solid var(--frame);
+  overflow:hidden;
+  background:var(--win-alt);
+  line-height:0;
+}
+.player__cover svg{width:100%;height:100%;display:block}
+.player__main{flex:1 1 auto;min-width:0}
+.player__title{font-weight:600;font-size:.98rem;margin:0;overflow:hidden;text-overflow:ellipsis}
+.player__artist{margin:0;font-size:.82rem;color:var(--ink-soft)}
+.player__row{display:flex;align-items:center;gap:8px;margin-top:6px}
+.player__btn{
+  width:30px;height:26px;
+  display:grid;place-items:center;
+  border:1px solid var(--frame);
+  border-radius:7px;
+  background:linear-gradient(180deg,#FFF,#E4EFFA);
+  cursor:pointer;
+  color:var(--ink);
+  transition:background .15s ease,transform .1s ease;
+}
+.player__btn:hover{background:linear-gradient(180deg,#FFF,#D3E4F5)}
+.player__btn:active{transform:translateY(1px)}
+.player__btn:focus-visible{outline:2px solid #2F4459;outline-offset:2px}
+.player__btn--play{width:36px}
+
+.player__seek{
+  flex:1 1 60px;
+  min-width:0;
+  height:20px;
+  position:relative;
+  border:0;
+  padding:0;
+  background:none;
+  cursor:pointer;
+}
+.player__seek:focus-visible{outline:2px solid #2F4459;outline-offset:2px;border-radius:4px}
+.player__track{
+  position:absolute;
+  left:0;right:0;top:50%;
+  transform:translateY(-50%);
+  height:7px;
+  border-radius:4px;
+  background:var(--win-alt);
+  border:1px solid var(--frame);
+  overflow:hidden;
+}
+.player__fill{
+  position:absolute;
+  left:0;top:0;bottom:0;
+  width:0%;
+  background:linear-gradient(90deg,#A9C9E8,#7FB8E0);
+}
+.player__time{
+  font-size:.74rem;
+  color:var(--ink-soft);
+  font-variant-numeric:tabular-nums;
+  flex:none;
+}
+
+/* плейлист */
+.pl{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--win-alt)}
+.pl__item{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:100%;
+  padding:7px 6px;
+  border:0;
+  border-bottom:1px solid var(--win-alt);
+  background:none;
+  font:inherit;
+  font-size:.9rem;
+  color:var(--ink);
+  text-align:left;
+  cursor:pointer;
+  transition:background .15s ease;
+}
+.pl__item:hover{background:var(--win-alt)}
+.pl__item:focus-visible{outline:2px solid #2F4459;outline-offset:-2px}
+.pl__item[aria-current="true"]{background:#DFEBF8;font-weight:600}
+.pl__num{color:var(--ink-soft);font-size:.78rem;flex:none;width:16px}
+.pl__name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pl__dur{color:var(--ink-soft);font-size:.78rem;flex:none;font-variant-numeric:tabular-nums}
+
+/* ---------- список projects ---------- */
+.plist{list-style:none;margin:0;padding:0}
+.plist li{display:flex;align-items:center;gap:10px;padding:7px 0}
+.plist .ic{
+  flex:none;
+  width:34px;height:34px;
+  display:grid;place-items:center;
+  border:1px solid var(--frame);
+  border-radius:9px;
+  background:linear-gradient(180deg,#FFF,#DCEBFA);
+}
+
+/* ---------- links ---------- */
+.links{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,84px),1fr));
+  gap:6px;
+}
+.links a{
+  display:grid;
+  justify-items:center;
+  gap:4px;
+  padding:10px 4px;
+  border-radius:10px;
+  text-decoration:none;
+  color:var(--ink);
+  font-size:.78rem;
+  transition:background .15s ease,transform .12s ease;
+}
+.links a:hover{background:var(--win-alt);transform:translateY(-2px)}
+.links a:focus-visible{outline:2px solid #2F4459;outline-offset:1px}
+
+/* ---------- faq ---------- */
+.faq{margin:0;font-size:.92rem}
+.faq div+div{margin-top:12px}
+.faq dt{font-weight:600}
+.faq dt::before{content:"Q. ";color:var(--ink-soft)}
+.faq dd{margin:2px 0 0;color:var(--ink-soft)}
+.faq dd::before{content:"A. "}
+
+/* ---------- форма ---------- */
+.form{display:grid;gap:8px;margin-top:10px}
+.form label{font-size:.8rem;color:var(--ink-soft)}
+.form input,.form textarea{
+  width:100%;
+  padding:8px 10px;
+  border:1px solid var(--frame);
+  border-radius:8px;
+  background:#FFF;
+  font:inherit;
+  font-size:.92rem;
+  color:var(--ink);
+}
+.form input:focus,.form textarea:focus{outline:2px solid #7FB8E0;outline-offset:0;border-color:#7FB8E0}
+.form textarea{resize:vertical;min-height:74px}
+.form .err{color:#B4485B;font-size:.78rem;min-height:1em}
+.form .ok{color:#3E7A52;font-size:.86rem}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+/* ---------- баннер ---------- */
+.banner .win__body{padding:0}
+.banner .shot{border:0;border-radius:0}
+
+/* ---------- утилиты ---------- */
+.muted{color:var(--ink-soft)}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+img,svg{max-width:100%}
+</style>
+</head>
+<body>
+
+<div class="sky-decor" aria-hidden="true" id="skyDecor"></div>
+
+<div class="page">
+
+  <header class="bar">
+    <div class="bar__row">
+      <span class="bar__logo">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6l1.7 3.9 4.2.4-3.2 2.8 1 4.1L8 10.7l-3.7 2.1 1-4.1L2.1 5.9l4.2-.4z" fill="#FBFDFF" stroke="#6E97C0" stroke-width=".8" stroke-linejoin="round"/></svg>
+        <span id="brandOs">nimb.os</span>
+      </span>
+      <button class="win__btn bar__menu" id="menuBtn" aria-expanded="false" aria-controls="mainNav">menu</button>
+      <nav class="bar__nav" id="mainNav" data-open="1" aria-label="Sections">
+        <a href="#home">home</a>
+        <a href="#music">music</a>
+        <a href="#projects">projects</a>
+        <a href="#links">links</a>
+        <a href="#about">about</a>
+        <a href="#contact">contact</a>
+      </nav>
+      <div class="bar__ctrls">
+        <button class="win__btn" type="button" aria-label="Minimize all windows" id="minAll">–</button>
+        <button class="win__btn" type="button" aria-label="Restore all windows" id="restoreAll">□</button>
+        <button class="win__btn" type="button" aria-label="Scroll to top" id="toTop">×</button>
+      </div>
+    </div>
+    <div class="taskbar" id="taskbar" hidden></div>
+  </header>
+
+  <main id="app"></main>
+
+  <footer class="muted" style="text-align:center;font-size:.78rem;padding-top:24px" id="footer"></footer>
+</div>
+
+<script>
+"use strict";
+
+/* =====================================================================
+   CONTENT — весь текст, ссылки и треки сайта.
+   Меняется только здесь. Разметка ниже строится из этого объекта.
+   ===================================================================== */
+const CONTENT = {
+  brand:{
+    os:"nimb.os",
+    name:"Nimbi",
+    hi:"hi, i'm",
+    tagline:"singer • artist • creator"
+  },
+  about:{
+    title:"about.chu",
+    text:"I make music, art and cozy things. welcome to my little corner of the internet ♡"
+  },
+  /* Треки. src оставлен пустым: в демо звук синтезируется в браузере.
+     На боевом сайте сюда пишется путь к файлу, например "audio/daydream.mp3" */
+  tracks:[
+    {title:"daydream.exe", artist:"nimbi", src:"", seconds:96,  key:"day"},
+    {title:"cloudstep",    artist:"nimbi", src:"", seconds:84,  key:"cloud"},
+    {title:"soft static",  artist:"nimbi", src:"", seconds:108, key:"static"}
+  ],
+  music:{
+    caption:"original songs",
+    sub:"& soft daydreams",
+    button:"listen ♪"
+  },
+  projects:{
+    items:[
+      {icon:"mic",   label:"cover art"},
+      {icon:"brush", label:"illustrations"},
+      {icon:"star",  label:"stream assets"},
+      {icon:"heart", label:"merch designs"}
+    ],
+    button:"view all →",
+    href:"#projects"
+  },
+  stream:{
+    caption:"art streams",
+    sub:"& chill sessions",
+    button:"watch live ✧",
+    href:"#links"
+  },
+  links:[
+    {id:"video",   label:"youtube",   href:"#links"},
+    {id:"music",   label:"spotify",   href:"#links"},
+    {id:"stream",  label:"twitch",    href:"#links"},
+    {id:"photo",   label:"instagram", href:"#links"},
+    {id:"bird",    label:"twitter",   href:"#links"},
+    {id:"mail",    label:"email",     href:"#contact"}
+  ],
+  faq:[
+    {q:"what do you use?",     a:"clip studio paint, ableton live, obs"},
+    {q:"can i use your work?", a:"please ask first ♡"},
+    {q:"do you take commissions?", a:"yes — open a few slots each month"}
+  ],
+  contact:{
+    text:"for business, collabs, or just to say hi!",
+    button:"send message ✉",
+    /* mode: "mailto" | "service" | "php" — см. раздел 8 ТЗ */
+    mode:"mailto",
+    target:"hello@example.com"
+  },
+  footer:"nimb.os · made with clouds"
+};
+
+/* =====================================================================
+   SVG — все иллюстрации рисуются кодом, внешних картинок нет
+   ===================================================================== */
+const SVG = {
+  cloud(w,op){
+    return '<svg width="'+w+'" viewBox="0 0 200 90" style="opacity:'+op+'">'+
+      '<g fill="#FFFFFF"><ellipse cx="60" cy="58" rx="46" ry="28"/><ellipse cx="104" cy="44" rx="40" ry="32"/>'+
+      '<ellipse cx="144" cy="60" rx="36" ry="24"/><rect x="58" y="56" width="90" height="28" rx="14"/></g></svg>';
+  },
+  star(size,fill){
+    return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" aria-hidden="true">'+
+      '<path d="M12 2.4l2.7 6 6.5.6-4.9 4.4 1.5 6.4L12 16.4 6.2 19.8l1.5-6.4L2.8 9l6.5-.6z" fill="'+(fill||"#F2E3A8")+'" stroke="#E5CE7C" stroke-width="1" stroke-linejoin="round"/></svg>';
+  },
+
+  /* маскот — облачко с лицом, заменяет аватар */
+  mascot(size){
+    return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 100 100" role="img" aria-label="mascot">'+
+      '<defs><radialGradient id="mg" cx="35%" cy="30%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCEBFA"/></radialGradient></defs>'+
+      '<g><ellipse cx="34" cy="60" rx="24" ry="18" fill="url(#mg)"/><ellipse cx="62" cy="52" rx="26" ry="21" fill="url(#mg)"/>'+
+      '<ellipse cx="50" cy="66" rx="32" ry="16" fill="url(#mg)"/></g>'+
+      '<g stroke="#3A4A5C" stroke-width="2.4" stroke-linecap="round" fill="none">'+
+      '<path d="M40 56 q3.5 -5 7 0"/><path d="M60 56 q3.5 -5 7 0"/></g>'+
+      '<ellipse cx="36" cy="64" rx="5" ry="3" fill="#F7C6C6" opacity=".75"/>'+
+      '<ellipse cx="71" cy="63" rx="5" ry="3" fill="#F7C6C6" opacity=".75"/>'+
+      '<path d="M49 62 q4 4 8 0" stroke="#3A4A5C" stroke-width="2.2" fill="none" stroke-linecap="round"/>'+
+      '<path d="M78 26l2.6 5.8 6.3.6-4.8 4.2 1.5 6.2L78 39.6 72.4 42.8l1.5-6.2-4.8-4.2 6.3-.6z" fill="#F2E3A8" stroke="#E5CE7C" stroke-width=".9" stroke-linejoin="round"/>'+
+      '</svg>';
+  },
+
+  /* фон hero — холм, небо, звёзды */
+  hills(){
+    return '<svg viewBox="0 0 1200 620" preserveAspectRatio="xMidYMid slice" role="img" aria-label="rolling hill under a cloudy sky">'+
+      '<defs><linearGradient id="hs" x1="0" y1="0" x2="0" y2="1">'+
+      '<stop offset="0" stop-color="#8FBFE8"/><stop offset="0.55" stop-color="#C6E0F5"/><stop offset="1" stop-color="#E4F2FB"/></linearGradient>'+
+      '<linearGradient id="hg" x1="0" y1="0" x2="0" y2="1">'+
+      '<stop offset="0" stop-color="#9BCB79"/><stop offset="1" stop-color="#6FA353"/></linearGradient></defs>'+
+      '<rect width="1200" height="620" fill="url(#hs)"/>'+
+      '<g fill="#FFFFFF" opacity=".85">'+
+      '<ellipse cx="180" cy="140" rx="90" ry="42"/><ellipse cx="250" cy="120" rx="70" ry="46"/><ellipse cx="320" cy="146" rx="80" ry="36"/>'+
+      '<ellipse cx="860" cy="96" rx="104" ry="44"/><ellipse cx="950" cy="80" rx="76" ry="50"/><ellipse cx="1040" cy="106" rx="88" ry="38"/>'+
+      '<ellipse cx="600" cy="210" rx="70" ry="26" opacity=".6"/></g>'+
+      '<path d="M0 470 C 220 372 430 400 640 452 C 830 498 1010 470 1200 430 L1200 620 L0 620 Z" fill="url(#hg)"/>'+
+      '<path d="M0 520 C 260 470 520 512 760 540 C 940 560 1080 552 1200 536 L1200 620 L0 620 Z" fill="#5F9448" opacity=".55"/>'+
+      '</svg>';
+  },
+
+  /* поле с ветряками — окно music.exe */
+  windmills(){
+    var mill=function(x,y,s){
+      return '<g transform="translate('+x+','+y+') scale('+s+')">'+
+        '<rect x="-3" y="0" width="6" height="120" fill="#FBFDFF" stroke="#B9CBDD" stroke-width="1"/>'+
+        '<g stroke="#FBFDFF" stroke-width="5" stroke-linecap="round" fill="none">'+
+        '<path d="M0 0 L0 -46"/><path d="M0 0 L40 24"/><path d="M0 0 L-40 24"/></g>'+
+        '<circle cx="0" cy="0" r="5" fill="#E4EFFA" stroke="#B9CBDD" stroke-width="1"/></g>';
+    };
+    return '<svg viewBox="0 0 320 260" role="img" aria-label="wind turbines in a green field">'+
+      '<defs><linearGradient id="ws" x1="0" y1="0" x2="0" y2="1">'+
+      '<stop offset="0" stop-color="#9FCBEC"/><stop offset="1" stop-color="#D9EBF9"/></linearGradient></defs>'+
+      '<rect width="320" height="260" fill="url(#ws)"/>'+
+      '<g fill="#FFFFFF" opacity=".7"><ellipse cx="70" cy="52" rx="42" ry="18"/><ellipse cx="108" cy="44" rx="32" ry="20"/>'+
+      '<ellipse cx="250" cy="72" rx="46" ry="16"/></g>'+
+      '<path d="M0 168 C 90 140 200 152 320 132 L320 260 L0 260 Z" fill="#8FBF6E"/>'+
+      '<path d="M0 206 C 120 186 220 208 320 196 L320 260 L0 260 Z" fill="#6FA353"/>'+
+      mill(232,60,1.0)+mill(150,92,.72)+mill(78,110,.55)+
+      '<g stroke="#7FAF60" stroke-width="2" stroke-linecap="round">'+
+      '<path d="M24 240 q4 -12 8 0"/><path d="M60 250 q4 -12 8 0"/><path d="M280 244 q4 -12 8 0"/></g>'+
+      '</svg>';
+  },
+
+  /* домик с радужным облаком — окно stream.exe */
+  house(){
+    return '<svg viewBox="0 0 320 260" role="img" aria-label="small house under a rainbow cloud">'+
+      '<defs><linearGradient id="hsky" x1="0" y1="0" x2="0" y2="1">'+
+      '<stop offset="0" stop-color="#A7D0EE"/><stop offset="1" stop-color="#DDEEF8"/></linearGradient>'+
+      '<linearGradient id="rb" x1="0" y1="0" x2="1" y2="0">'+
+      '<stop offset="0" stop-color="#F7C6C6"/><stop offset=".35" stop-color="#F5DDA8"/>'+
+      '<stop offset=".7" stop-color="#B6E3C6"/><stop offset="1" stop-color="#B8D4F2"/></linearGradient></defs>'+
+      '<rect width="320" height="260" fill="url(#hsky)"/>'+
+      '<g><ellipse cx="150" cy="70" rx="72" ry="24" fill="url(#rb)" opacity=".85"/>'+
+      '<ellipse cx="132" cy="62" rx="42" ry="22" fill="#FFFFFF"/><ellipse cx="176" cy="58" rx="36" ry="24" fill="#FFFFFF"/>'+
+      '<ellipse cx="152" cy="72" rx="56" ry="18" fill="#FFFFFF"/></g>'+
+      '<path d="M0 186 C 80 172 220 180 320 166 L320 260 L0 260 Z" fill="#8FBF6E"/>'+
+      '<g transform="translate(108,120)">'+
+      '<rect x="0" y="34" width="104" height="56" rx="3" fill="#F4F9FE" stroke="#B9CBDD" stroke-width="1.5"/>'+
+      '<path d="M-12 36 L52 4 L116 36 Z" fill="#CBE2F5" stroke="#9FBBD4" stroke-width="1.5" stroke-linejoin="round"/>'+
+      '<rect x="14" y="52" width="22" height="20" rx="2" fill="#BFDCF3" stroke="#9FBBD4" stroke-width="1.2"/>'+
+      '<rect x="68" y="52" width="22" height="20" rx="2" fill="#BFDCF3" stroke="#9FBBD4" stroke-width="1.2"/>'+
+      '<rect x="44" y="60" width="18" height="30" rx="2" fill="#F5C88E" stroke="#D8A96C" stroke-width="1.2"/></g>'+
+      '<path d="M232 138 q10 22 -4 40 q-16 18 -2 40" stroke="#7FB8E0" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/>'+
+      '</svg>';
+  },
+
+  /* панорама: бассейн в траве — широкое окно */
+  pool(){
+    return '<svg viewBox="0 0 1000 240" preserveAspectRatio="xMidYMid slice" role="img" aria-label="a small pool in a meadow">'+
+      '<defs><radialGradient id="pw" cx="50%" cy="40%">'+
+      '<stop offset="0" stop-color="#CDE7F8"/><stop offset="1" stop-color="#79B4DE"/></radialGradient>'+
+      '<linearGradient id="mg2" x1="0" y1="0" x2="0" y2="1">'+
+      '<stop offset="0" stop-color="#93C374"/><stop offset="1" stop-color="#6FA353"/></linearGradient></defs>'+
+      '<rect width="1000" height="240" fill="url(#mg2)"/>'+
+      '<g fill="#FFFFFF" opacity=".5">'+
+      '<circle cx="90" cy="46" r="3"/><circle cx="210" cy="92" r="2.6"/><circle cx="330" cy="36" r="3"/>'+
+      '<circle cx="760" cy="60" r="3"/><circle cx="880" cy="120" r="2.6"/><circle cx="940" cy="40" r="3"/></g>'+
+      '<ellipse cx="500" cy="126" rx="205" ry="80" fill="#B8D8B0"/>'+
+      '<ellipse cx="500" cy="122" rx="190" ry="70" fill="url(#pw)"/>'+
+      '<g stroke="#FFFFFF" stroke-width="2.4" fill="none" opacity=".7">'+
+      '<path d="M400 106 q26 -8 52 0"/><path d="M540 142 q26 -8 52 0"/><path d="M470 152 q26 -8 52 0"/></g>'+
+      '<g transform="translate(452,44)"><rect x="0" y="0" width="42" height="5" rx="2.5" fill="#F7DCE0"/>'+
+      '<rect x="0" y="12" width="42" height="5" rx="2.5" fill="#F7DCE0"/><rect x="0" y="24" width="42" height="5" rx="2.5" fill="#F7DCE0"/>'+
+      '<rect x="-4" y="-4" width="5" height="38" rx="2.5" fill="#EFC9CF"/><rect x="41" y="-4" width="5" height="38" rx="2.5" fill="#EFC9CF"/></g>'+
+      '<g fill="#7FAF60" opacity=".8">'+
+      '<path d="M120 200 q6 -18 12 0z"/><path d="M180 214 q6 -18 12 0z"/><path d="M840 206 q6 -18 12 0z"/></g>'+
+      '</svg>';
+  },
+
+  /* иконки списка projects */
+  icon(name){
+    var d={
+      mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/>',
+      brush:'<path d="M4 20c3 0 4-2 4-4l8-9 3 3-9 8c0 2-2 4-6 2z"/><path d="M14 5l5 5"/>',
+      star:'<path d="M12 3.5l2.5 5.4 5.9.5-4.5 4 1.4 5.8L12 16.2 6.7 19.2l1.4-5.8-4.5-4 5.9-.5z"/>',
+      heart:'<path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z"/>'
+    }[name]||'';
+    return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3A4A5C" stroke-width="1.6" '+
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
+  },
+
+  /* иконки внешних площадок — нейтральные глифы, не логотипы брендов */
+  linkIcon(id){
+    var d={
+      video:'<rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.5l5 2.5-5 2.5z"/>',
+      music:'<circle cx="12" cy="12" r="9"/><path d="M8.5 15V9l7-1.5V13"/><circle cx="7.4" cy="15.3" r="1.6"/><circle cx="14.4" cy="13.3" r="1.6"/>',
+      stream:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
+      photo:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="3.6"/><circle cx="17" cy="7" r="1"/>',
+      bird:'<path d="M21 6.5c-.7.4-1.4.6-2.2.7A3.5 3.5 0 0 0 12 9.8v.8A9.4 9.4 0 0 1 4 6s-3.6 8 4.5 11.5A10 10 0 0 1 3 19c8 4.4 17 0 17-10.4 0-.3 0-.5-.1-.8.8-.7 1.4-1.5 1.1-1.3z"/>',
+      mail:'<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M3 7l9 6 9-6"/>'
+    }[id]||'';
+    return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3A4A5C" stroke-width="1.5" '+
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
+  }
+};
+
+/* =====================================================================
+   Хелперы
+   ===================================================================== */
+function esc(s){
+  return String(s).replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+
+/* Разметка одного окна. hearts — три сердечка в заголовке, как в референсе */
+function winHTML(id,title,body,opt){
+  opt=opt||{};
+  return '<section class="win'+(opt.cls?" "+opt.cls:"")+'" data-win="'+id+'"'+
+    (opt.anchor?' id="'+opt.anchor+'"':"")+'>'+
+    '<div class="win__bar">'+
+      '<span class="win__title">'+(opt.icon||"")+esc(title)+
+        (opt.hearts?'<span class="win__hearts" aria-hidden="true">♡♡♡</span>':"")+
+      '</span>'+
+      '<div class="win__ctrls">'+
+        '<button class="win__btn" type="button" data-act="min" aria-label="Minimize '+esc(title)+'">–</button>'+
+        '<button class="win__btn" type="button" data-act="max" aria-label="Expand '+esc(title)+'">□</button>'+
+        '<button class="win__btn" type="button" data-act="close" aria-label="Close '+esc(title)+'">×</button>'+
+      '</div>'+
+    '</div>'+
+    '<div class="win__body">'+body+'</div>'+
+  '</section>';
+}
+
+/* =====================================================================
+   Рендер страницы
+   ===================================================================== */
+function fmtTime(sec){
+  sec=Math.max(0,Math.floor(sec||0));
+  var m=Math.floor(sec/60), s=sec%60;
+  return m+":"+(s<10?"0":"")+s;
+}
+
+function renderHero(){
+  var C=CONTENT;
+
+  var profile=winHTML("profile","profile.exe",
+    '<div class="profile">'+
+      '<span class="profile__pic">'+SVG.mascot(66)+'</span>'+
+      '<div>'+
+        '<p class="profile__hi">'+esc(C.brand.hi)+'</p>'+
+        '<h1 class="profile__name">'+esc(C.brand.name)+'</h1>'+
+        '<p class="profile__tag">'+esc(C.brand.tagline)+'</p>'+
+      '</div>'+
+    '</div>',
+    {hearts:true,anchor:"home"});
+
+  var about=winHTML("about",C.about.title,
+    '<div class="about">'+
+      '<p class="about__text">'+esc(C.about.text)+'</p>'+
+      '<span class="about__pic">'+SVG.mascot(140)+'</span>'+
+    '</div>',
+    {anchor:"about"});
+
+  var player=winHTML("player","now.playing",
+    '<div class="player">'+
+      '<span class="player__cover" id="pCover">'+SVG.windmills()+'</span>'+
+      '<div class="player__main">'+
+        '<p class="player__title" id="pTitle">—</p>'+
+        '<p class="player__artist" id="pArtist">—</p>'+
+        '<div class="player__row">'+
+          '<button class="player__btn" type="button" id="pPrev" aria-label="Previous track">'+
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h2v14H7zM20 5v14l-11-7z"/></svg></button>'+
+          '<button class="player__btn player__btn--play" type="button" id="pPlay" aria-label="Play">'+
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" id="pPlayIcon"><path d="M7 4l13 8-13 8z"/></svg></button>'+
+          '<button class="player__btn" type="button" id="pNext" aria-label="Next track">'+
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button>'+
+        '</div>'+
+        '<div class="player__row">'+
+          '<button class="player__seek" type="button" id="pSeek" aria-label="Seek within track">'+
+            '<span class="player__track"><span class="player__fill" id="pFill"></span></span>'+
+          '</button>'+
+          '<span class="player__time" id="pTime">0:00 / 0:00</span>'+
+        '</div>'+
+      '</div>'+
+    '</div>',
+    {});
+
+  /* звёзды разбросаны поверх окон — фирменная деталь референса */
+  var stars=[
+    {l:"1.5%", t:"20%",  s:34, hide:""},
+    {l:"25%",  t:"31.5%",s:26, hide:"sm"},
+    {l:"1%",   t:"58%",  s:22, hide:"sm"},
+    {l:"55%",  t:"12%",  s:30, hide:"sm"},
+    {l:"93%",  t:"41%",  s:38, hide:"sm"},
+    {l:"37%",  t:"88%",  s:24, hide:"sm"}
+  ].map(function(s){
+    return '<span data-hide="'+s.hide+'" style="left:'+s.l+';top:'+s.t+'">'+SVG.star(s.s)+'</span>';
+  }).join("");
+
+  return '<div class="hero">'+
+      '<div class="hero__art" aria-hidden="true">'+SVG.hills()+'</div>'+
+      '<div class="hero__inner">'+profile+about+
+        '<div class="hero__spacer" aria-hidden="true"><div class="hero__mascot">'+SVG.mascot(340)+'</div></div>'+
+        player+
+      '</div>'+
+      '<div class="stars" aria-hidden="true">'+stars+'</div>'+
+    '</div>';
+}
+
+function renderRow(){
+  var C=CONTENT;
+
+  var plItems=C.tracks.map(function(t,i){
+    return '<li><button class="pl__item" type="button" data-track="'+i+'" aria-current="false">'+
+      '<span class="pl__num">'+(i+1)+'</span>'+
+      '<span class="pl__name">'+esc(t.title)+'</span>'+
+      '<span class="pl__dur">'+fmtTime(t.seconds)+'</span>'+
+    '</button></li>';
+  }).join("");
+
+  var music=winHTML("music","music.exe",
+    '<div class="shot">'+SVG.windmills()+'</div>'+
+    '<p class="cap"><b>'+esc(C.music.caption)+'</b>'+esc(C.music.sub)+'</p>'+
+    '<button class="btn" type="button" id="listenBtn">'+esc(C.music.button)+'</button>'+
+    '<ul class="pl" id="playlist">'+plItems+'</ul>',
+    {anchor:"music"});
+
+  var projItems=C.projects.items.map(function(p){
+    return '<li><span class="ic">'+SVG.icon(p.icon)+'</span>'+esc(p.label)+'</li>';
+  }).join("");
+
+  var projects=winHTML("projects","projects.exe",
+    '<ul class="plist">'+projItems+'</ul>'+
+    '<a class="btn" href="'+esc(C.projects.href)+'">'+esc(C.projects.button)+'</a>',
+    {anchor:"projects"});
+
+  var stream=winHTML("stream","stream.exe",
+    '<div class="shot">'+SVG.house()+'</div>'+
+    '<p class="cap"><b>'+esc(C.stream.caption)+'</b>'+esc(C.stream.sub)+'</p>'+
+    '<a class="btn" href="'+esc(C.stream.href)+'">'+esc(C.stream.button)+'</a>',
+    {icon:SVG.star(11)+" "});
+
+  return '<div class="grid-3">'+music+projects+stream+'</div>';
+}
+
+function renderRest(){
+  var C=CONTENT;
+
+  var linkItems=C.links.map(function(l){
+    return '<a href="'+esc(l.href)+'">'+SVG.linkIcon(l.id)+'<span>'+esc(l.label)+'</span></a>';
+  }).join("");
+
+  var links=winHTML("links","links.exe",
+    '<div class="links">'+linkItems+'</div>',
+    {anchor:"links"});
+
+  var banner=winHTML("banner","meadow.png",
+    '<div class="shot">'+SVG.pool()+'</div>',
+    {cls:"banner"});
+
+  var faqItems=C.faq.map(function(f){
+    return '<div><dt>'+esc(f.q)+'</dt><dd>'+esc(f.a)+'</dd></div>';
+  }).join("");
+
+  var faq=winHTML("faq","faq.exe",
+    '<dl class="faq">'+faqItems+'</dl>',
+    {icon:SVG.star(11)+" "});
+
+  var contact=winHTML("contact","contact.exe",
+    '<p style="margin:0">'+esc(C.contact.text)+'</p>'+
+    '<form class="form" id="contactForm" novalidate>'+
+      '<label for="cName">name</label>'+
+      '<input id="cName" name="name" type="text" autocomplete="name" required>'+
+      '<label for="cMail">e-mail</label>'+
+      '<input id="cMail" name="email" type="email" autocomplete="email" required>'+
+      '<label for="cMsg">message</label>'+
+      '<textarea id="cMsg" name="message" required></textarea>'+
+      '<input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">'+
+      '<p class="err" id="cErr" role="alert"></p>'+
+      '<button class="btn" type="submit" style="margin-top:0">'+esc(C.contact.button)+'</button>'+
+      '<p class="ok" id="cOk" hidden>sent ♡ thank you!</p>'+
+    '</form>',
+    {icon:SVG.star(11)+" ",anchor:"contact"});
+
+  var bannerStars='<div class="stars" aria-hidden="true">'+
+    '<span style="left:-0.6%;top:-14%">'+SVG.star(40)+'</span>'+
+    '<span data-hide="sm" style="left:2.5%;top:34%">'+SVG.star(26)+'</span>'+
+    '<span data-hide="sm" style="left:95%;top:62%">'+SVG.star(32)+'</span>'+
+  '</div>';
+
+  return '<div class="deco">'+links+'</div>'+
+    '<div class="deco">'+banner+bannerStars+'</div>'+
+    '<div class="grid-2">'+faq+contact+'</div>';
+}
+
+function renderSkyDecor(){
+  var host=document.getElementById("skyDecor");
+  var spots=[
+    {l:"4%", t:"14%", w:170, o:.5},
+    {l:"72%",t:"8%",  w:210, o:.42},
+    {l:"46%",t:"52%", w:140, o:.3},
+    {l:"14%",t:"74%", w:190, o:.35},
+    {l:"84%",t:"62%", w:150, o:.32}
+  ];
+  host.innerHTML=spots.map(function(s){
+    return '<span style="position:absolute;left:'+s.l+';top:'+s.t+'">'+SVG.cloud(s.w,s.o)+'</span>';
+  }).join("");
+}
+
+/* =====================================================================
+   Звук. Два движка с одинаковым интерфейсом:
+   FileEngine — обычный <audio>, включается когда у трека задан src (боевой сайт);
+   ToneEngine — синтез в браузере, чтобы демо звучало без внешних файлов.
+   Переключение — по наличию CONTENT.tracks[i].src, менять код не нужно.
+   ===================================================================== */
+
+/* ---- движок 1: файл ---- */
+const FileEngine={
+  el:null,
+  ensure:function(){
+    if(!this.el){
+      this.el=document.createElement("audio");
+      this.el.preload="none";           /* трек не грузится, пока не нажали play */
+      this.el.addEventListener("ended",function(){ Player.next(true); });
+      document.body.appendChild(this.el);
+    }
+    return this.el;
+  },
+  load:function(track){ var a=this.ensure(); a.src=track.src; a.currentTime=0; },
+  play:function(){ var p=this.ensure().play(); if(p&&p.catch) p.catch(function(){}); },
+  pause:function(){ this.ensure().pause(); },
+  seek:function(sec){ this.ensure().currentTime=sec; },
+  time:function(){ return this.el?this.el.currentTime:0; },
+  duration:function(){ var d=this.el?this.el.duration:0; return isFinite(d)?d:0; }
+};
+
+/* ---- движок 2: синтез ---- */
+const PATTERNS={
+  day:   {bpm:82, seq:[0,4,7,11,7,4,null,2], scale:[261.63,293.66,329.63,349.23,392.00,440.00,493.88], pad:[130.81,196.00]},
+  cloud: {bpm:96, seq:[0,3,7,null,10,7,3,null], scale:[246.94,277.18,311.13,329.63,369.99,415.30,466.16], pad:[123.47,185.00]},
+  static:{bpm:68, seq:[0,7,null,5,9,null,4,null], scale:[220.00,246.94,261.63,293.66,329.63,349.23,392.00], pad:[110.00,164.81]}
+};
+
+const ToneEngine={
+  ctx:null,master:null,pad:[],lfo:null,
+  timer:null,step:0,nextAt:0,startedAt:0,offset:0,
+  track:null,pattern:null,stepDur:.3,playing:false,
+
+  freq:function(i){
+    var sc=this.pattern.scale;
+    return sc[i%sc.length]*Math.pow(2,Math.floor(i/sc.length));
+  },
+  ensure:function(){
+    if(this.ctx) return;
+    var AC=window.AudioContext||window.webkitAudioContext;
+    this.ctx=new AC();
+    this.master=this.ctx.createGain();
+    this.master.gain.value=0.0;
+    this.master.connect(this.ctx.destination);
+  },
+  load:function(track){
+    this.stop();
+    this.track=track;
+    this.pattern=PATTERNS[track.key]||PATTERNS.day;
+    this.stepDur=30/this.pattern.bpm;
+    this.offset=0;
+  },
+  startPad:function(){
+    var self=this,ctx=this.ctx;
+    this.pattern.pad.forEach(function(f,i){
+      var o=ctx.createOscillator(),g=ctx.createGain(),flt=ctx.createBiquadFilter();
+      o.type="sine"; o.frequency.value=f*(i?1.005:1);
+      flt.type="lowpass"; flt.frequency.value=900;
+      g.gain.value=0.10;
+      o.connect(g); g.connect(flt); flt.connect(self.master);
+      o.start();
+      self.pad.push({o:o,g:g});
+    });
+  },
+  stopPad:function(){
+    this.pad.forEach(function(p){ try{p.o.stop();}catch(e){} });
+    this.pad=[];
+  },
+  note:function(at,semitoneIdx){
+    var ctx=this.ctx,f=this.freq(semitoneIdx);
+    var o=ctx.createOscillator(),g=ctx.createGain();
+    o.type="triangle"; o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,at);
+    g.gain.exponentialRampToValueAtTime(0.22,at+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,at+this.stepDur*2.2);
+    o.connect(g); g.connect(this.master);
+    o.start(at); o.stop(at+this.stepDur*2.4);
+  },
+  tick:function(){
+    var seq=this.pattern.seq, look=this.ctx.currentTime+0.12;
+    while(this.nextAt<look){
+      var v=seq[this.step%seq.length];
+      if(v!==null&&v!==undefined) this.note(this.nextAt,v);
+      this.step++;
+      this.nextAt+=this.stepDur;
+      if(this.time()>=this.duration()){ Player.next(true); return; }
+    }
+  },
+  play:function(){
+    this.ensure();
+    if(this.ctx.state==="suspended") this.ctx.resume();
+    if(this.playing) return;
+    this.playing=true;
+    this.startedAt=this.ctx.currentTime;
+    this.step=Math.floor(this.offset/this.stepDur);
+    this.nextAt=this.ctx.currentTime;
+    this.master.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.master.gain.setValueAtTime(0.0001,this.ctx.currentTime);
+    this.master.gain.linearRampToValueAtTime(0.85,this.ctx.currentTime+0.6);
+    this.startPad();
+    var self=this;
+    this.timer=setInterval(function(){ self.tick(); },40);
+  },
+  pause:function(){
+    if(!this.playing) return;
+    this.offset=this.time();
+    this.playing=false;
+    clearInterval(this.timer); this.timer=null;
+    if(this.master){
+      this.master.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.master.gain.setValueAtTime(this.master.gain.value,this.ctx.currentTime);
+      this.master.gain.linearRampToValueAtTime(0.0001,this.ctx.currentTime+0.25);
+    }
+    this.stopPad();
+  },
+  stop:function(){ this.pause(); this.offset=0; },
+  seek:function(sec){
+    var was=this.playing;
+    this.pause();
+    this.offset=Math.max(0,Math.min(sec,this.duration()));
+    if(was) this.play();
+  },
+  time:function(){
+    if(!this.playing) return this.offset;
+    return this.offset+(this.ctx.currentTime-this.startedAt);
+  },
+  duration:function(){ return this.track?this.track.seconds:0; }
+};
+
+/* ---- контроллер ---- */
+const Player={
+  index:0,
+  playing:false,
+  engine:null,
+  ui:null,
+
+  engineFor:function(track){ return (track.src&&track.src.length)?FileEngine:ToneEngine; },
+  track:function(){ return CONTENT.tracks[this.index]; },
+
+  load:function(i,autoplay){
+    if(this.engine) this.engine.pause();
+    this.index=(i+CONTENT.tracks.length)%CONTENT.tracks.length;
+    var t=this.track();
+    this.engine=this.engineFor(t);
+    this.engine.load(t);
+    this.playing=false;
+    this.paint();
+    if(autoplay) this.play();
+  },
+  play:function(){ if(!this.engine) this.load(this.index,false); this.engine.play(); this.playing=true; this.paint(); },
+  pause:function(){ if(this.engine) this.engine.pause(); this.playing=false; this.paint(); },
+  toggle:function(){ this.playing?this.pause():this.play(); },
+  next:function(auto){
+    var last=this.index===CONTENT.tracks.length-1;
+    if(auto&&last){ this.pause(); this.engine.stop&&this.engine.stop(); this.paint(); return; }
+    this.load(this.index+1,auto?true:this.playing);
+  },
+  prev:function(){
+    if(this.engine&&this.engine.time()>3){ this.engine.seek(0); this.paint(); return; }
+    this.load(this.index-1,this.playing);
+  },
+  seekRatio:function(r){
+    if(!this.engine) return;
+    var d=this.engine.duration()||this.track().seconds;
+    this.engine.seek(Math.max(0,Math.min(1,r))*d);
+    this.paint();
+  },
+  /* обложка трека — своя иллюстрация на каждый */
+  cover:function(){
+    var k=this.track().key;
+    return k==="cloud"?SVG.house():(k==="static"?SVG.pool():SVG.windmills());
+  },
+  paint:function(){
+    var t=this.track(),u=this.ui;
+    if(!u) return;
+    u.title.textContent=t.title;
+    u.artist.textContent=t.artist;
+    u.cover.innerHTML=this.cover();
+    u.playIcon.innerHTML=this.playing
+      ? '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>'
+      : '<path d="M7 4l13 8-13 8z"/>';
+    u.play.setAttribute("aria-label",this.playing?"Pause":"Play");
+    var items=document.querySelectorAll(".pl__item");
+    for(var i=0;i<items.length;i++){
+      items[i].setAttribute("aria-current",i===this.index?"true":"false");
+    }
+    this.paintTime();
+  },
+  paintTime:function(){
+    var u=this.ui;
+    if(!u||!this.engine) return;
+    var cur=this.engine.time(), dur=this.engine.duration()||this.track().seconds;
+    if(cur>dur) cur=dur;
+    u.fill.style.width=(dur?(cur/dur*100):0).toFixed(2)+"%";
+    u.time.textContent=fmtTime(cur)+" / "+fmtTime(dur);
+    u.seek.setAttribute("aria-valuetext",fmtTime(cur));
+  },
+  bind:function(){
+    var self=this;
+    this.ui={
+      title:document.getElementById("pTitle"),
+      artist:document.getElementById("pArtist"),
+      cover:document.getElementById("pCover"),
+      play:document.getElementById("pPlay"),
+      playIcon:document.getElementById("pPlayIcon"),
+      fill:document.getElementById("pFill"),
+      time:document.getElementById("pTime"),
+      seek:document.getElementById("pSeek")
+    };
+    this.ui.play.addEventListener("click",function(){ self.toggle(); });
+    document.getElementById("pNext").addEventListener("click",function(){ self.next(false); });
+    document.getElementById("pPrev").addEventListener("click",function(){ self.prev(); });
+    this.ui.seek.addEventListener("click",function(e){
+      var r=this.getBoundingClientRect();
+      self.seekRatio((e.clientX-r.left)/r.width);
+    });
+    this.ui.seek.addEventListener("keydown",function(e){
+      var d=self.engine?self.engine.duration():0;
+      if(e.key==="ArrowRight"){ self.engine.seek(self.engine.time()+5); self.paint(); e.preventDefault(); }
+      if(e.key==="ArrowLeft"){ self.engine.seek(self.engine.time()-5); self.paint(); e.preventDefault(); }
+    });
+    document.getElementById("listenBtn").addEventListener("click",function(){ self.toggle(); });
+    document.getElementById("playlist").addEventListener("click",function(e){
+      var b=e.target.closest("[data-track]");
+      if(b) self.load(parseInt(b.getAttribute("data-track"),10),true);
+    });
+    setInterval(function(){ if(self.playing) self.paintTime(); },250);
+    this.load(0,false);
+  }
+};
+
+function render(){
+  document.getElementById("brandOs").textContent=CONTENT.brand.os;
+  document.title=CONTENT.brand.os+" — "+CONTENT.brand.name;
+  document.getElementById("app").innerHTML=renderHero()+renderRow()+renderRest();
+  document.getElementById("footer").textContent=CONTENT.footer;
+  renderSkyDecor();
+}
+
+/* =====================================================================
+   Окна: свернуть / развернуть / закрыть, состояние переживает перезагрузку
+   ===================================================================== */
+const STORE_KEY="nimbos.windows";
+var winState={};
+var zTop=40;
+
+function saveState(){
+  try{ localStorage.setItem(STORE_KEY,JSON.stringify(winState)); }catch(e){}
+}
+function loadState(){
+  try{ winState=JSON.parse(localStorage.getItem(STORE_KEY))||{}; }catch(e){ winState={}; }
+}
+function applyState(){
+  var wins=document.querySelectorAll("[data-win]");
+  for(var i=0;i<wins.length;i++){
+    var w=wins[i],s=winState[w.getAttribute("data-win")]||{};
+    w.classList.toggle("is-min",!!s.min);
+    w.classList.toggle("is-max",!!s.max);
+    w.hidden=!!s.closed;
+  }
+  paintTaskbar();
+}
+function setWin(id,key,val){
+  winState[id]=winState[id]||{};
+  winState[id][key]=val;
+  saveState();
+  applyState();
+}
+
+/* закрытые окна собираются в полоску под навигацией — иначе их не вернуть */
+function paintTaskbar(){
+  var host=document.getElementById("taskbar");
+  var closed=Object.keys(winState).filter(function(id){ return winState[id].closed; });
+  if(!closed.length){ host.hidden=true; host.innerHTML=""; return; }
+  host.hidden=false;
+  host.innerHTML='<span class="taskbar__lbl">closed:</span>'+closed.map(function(id){
+    return '<button class="win__btn taskbar__item" type="button" data-reopen="'+id+'">'+id+'.exe ↑</button>';
+  }).join("");
+}
+
+function initWindows(){
+  loadState();
+  applyState();
+
+  document.getElementById("app").addEventListener("click",function(e){
+    var w=e.target.closest("[data-win]");
+    if(!w) return;
+    var id=w.getAttribute("data-win");
+
+    /* клик по любому месту окна поднимает его над соседями */
+    w.style.zIndex=++zTop;
+
+    var btn=e.target.closest("[data-act]");
+    if(!btn) return;
+    var act=btn.getAttribute("data-act");
+    if(act==="min")  setWin(id,"min",!w.classList.contains("is-min"));
+    if(act==="max")  setWin(id,"max",!w.classList.contains("is-max"));
+    if(act==="close")setWin(id,"closed",true);
+  });
+
+  document.getElementById("taskbar").addEventListener("click",function(e){
+    var b=e.target.closest("[data-reopen]");
+    if(b) setWin(b.getAttribute("data-reopen"),"closed",false);
+  });
+
+  document.getElementById("minAll").addEventListener("click",function(){
+    var wins=document.querySelectorAll("[data-win]");
+    for(var i=0;i<wins.length;i++) setWin(wins[i].getAttribute("data-win"),"min",true);
+  });
+  document.getElementById("restoreAll").addEventListener("click",function(){
+    winState={};
+    saveState();
+    applyState();
+  });
+  document.getElementById("toTop").addEventListener("click",function(){
+    window.scrollTo({top:0,behavior:"smooth"});
+  });
+}
+
+/* =====================================================================
+   Меню на узких экранах
+   ===================================================================== */
+function initMenu(){
+  var btn=document.getElementById("menuBtn"),nav=document.getElementById("mainNav");
+  function set(open){
+    nav.setAttribute("data-open",open?"1":"0");
+    btn.setAttribute("aria-expanded",open?"true":"false");
+  }
+  set(window.innerWidth>860);
+  btn.addEventListener("click",function(){ set(nav.getAttribute("data-open")==="0"); });
+  nav.addEventListener("click",function(e){
+    if(e.target.tagName==="A"&&window.innerWidth<=860) set(false);
+  });
+  window.addEventListener("resize",function(){ if(window.innerWidth>860) set(true); });
+}
+
+/* =====================================================================
+   Форма. mode из CONTENT.contact: mailto | service | php
+   ===================================================================== */
+function initForm(){
+  var f=document.getElementById("contactForm"),
+      err=document.getElementById("cErr"),
+      ok=document.getElementById("cOk"),
+      C=CONTENT.contact;
+
+  f.addEventListener("submit",function(e){
+    e.preventDefault();
+    err.textContent="";
+    ok.hidden=true;
+
+    if(f.website.value){ return; }              /* honeypot: заполнил — это бот */
+
+    var name=f.name.value.trim(),
+        mail=f.email.value.trim(),
+        msg=f.message.value.trim();
+
+    if(!name){ err.textContent="please add your name"; f.name.focus(); return; }
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)){ err.textContent="check the e-mail address"; f.email.focus(); return; }
+    if(msg.length<5){ err.textContent="message is a bit too short"; f.message.focus(); return; }
+
+    if(C.mode==="mailto"){
+      var href="mailto:"+C.target+
+        "?subject="+encodeURIComponent("hello from "+CONTENT.brand.os+" — "+name)+
+        "&body="+encodeURIComponent(msg+"\n\n— "+name+" ("+mail+")");
+      window.location.href=href;
+    }
+    /* mode "service" и "php": сюда подставляется action формы, см. раздел 8 ТЗ */
+    ok.hidden=false;
+    f.reset();
+  });
+}
+
+function init(){
+  render();
+  initWindows();
+  Player.bind();
+  initForm();
+  initMenu();
+}
+init();
+
+/* объявления через const в window не попадают — выкладываем явно для тестов */
+Object.assign(window,{
+  CONTENT:CONTENT, SVG:SVG, Player:Player, ToneEngine:ToneEngine, FileEngine:FileEngine,
+  PATTERNS:PATTERNS, fmtTime:fmtTime, winState:winState, setWin:setWin, applyState:applyState,
+  STORE_KEY:STORE_KEY
+});
+</script>
+</body>
+</html>
